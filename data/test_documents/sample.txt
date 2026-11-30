@@ -1,0 +1,1 @@
+Enterprise Knowledge AI Platform. This document tests text extraction, cleaning, and chunking.

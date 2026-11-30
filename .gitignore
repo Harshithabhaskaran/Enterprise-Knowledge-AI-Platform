@@ -1,0 +1,51 @@
+﻿
+# ==============================
+# Secrets & environment variables
+# ==============================
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# ==============================
+# Python environments
+# ==============================
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ==============================
+# Git & editors
+# ==============================
+.git/
+.vscode/
+.idea/
+
+# ==============================
+# Local databases & AI vector stores
+# ==============================
+data/qdrant/
+data/uploads/
+data/sample.txt
+*.db
+*.sqlite
+*.sqlite3
+
+# ==============================
+# Raw & intermediate datasets
+# ==============================
+data/raw/
+data/processed/cleaned_documents.json
+data/processed/document_chunks.json
+
+# ==============================
+# Logs & temporary files
+# ==============================
+*.log
+.DS_Store
+Thumbs.db
