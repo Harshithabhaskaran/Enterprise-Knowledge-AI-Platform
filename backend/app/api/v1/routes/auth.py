@@ -1,4 +1,6 @@
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -15,6 +17,8 @@ from backend.app.services.auth_service import (
     register_organization,
 )
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/auth",
@@ -39,6 +43,12 @@ def register(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
+
+    except Exception:
+        logger.exception(
+            "Unexpected error during organization registration."
+        )
+        raise
 
 
 @router.post(
