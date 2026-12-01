@@ -4,10 +4,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.app.api.dependencies import get_current_user
 from backend.app.db.session import get_db
+from backend.app.models.ai_query import AIQuery
 from backend.app.models.document import Document
 from backend.app.models.user import User
 from backend.app.schemas.chat import ChatRequest, ChatResponse
@@ -63,6 +65,7 @@ def chat_endpoint(
                     detail="The selected document is not ready for chat.",
                 )
 
+        # Generate the AI response using the existing RAG pipeline.
         result = answer_question(
             db=db,
             query=request.query,
@@ -70,6 +73,24 @@ def chat_endpoint(
             limit=request.limit,
             document_id=request.document_id,
         )
+
+        # Record metadata only after a successful AI response.
+        # The actual prompt and generated answer are never stored.
+        try:
+            query_record = AIQuery(
+                tenant_id=current_user.tenant_id,
+                user_id=current_user.id,
+            )
+
+            db.add(query_record)
+            db.commit()
+
+        except SQLAlchemyError:
+            db.rollback()
+            logger.exception(
+                "Failed to record AI query for tenant %s",
+                tenant_id,
+            )
 
         return ChatResponse(**result)
 
@@ -90,6 +111,7 @@ def chat_endpoint(
         ) from exc
 
     except Exception as exc:
+        db.rollback()
         logger.exception("Chat request failed for tenant %s", tenant_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

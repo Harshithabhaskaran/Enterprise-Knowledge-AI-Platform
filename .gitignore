@@ -45,3 +45,4 @@ data/processed/document_chunks.json
 *.log
 .DS_Store
 Thumbs.db
+.neon

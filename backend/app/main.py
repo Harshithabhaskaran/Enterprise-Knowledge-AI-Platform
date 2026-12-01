@@ -11,6 +11,7 @@ from backend.app.api.v1.routes.tenants import router as tenants_router
 from backend.app.api.v1.routes.users import router as users_router
 from backend.app.api.v1.routes.documents import router as documents_router
 from backend.app.api.v1.routes.chat import router as chat_router
+from backend.app.api.v1.routes.stats import router as stats_router
 
 from backend.app.core.config import settings
 from backend.app.services.vector_store import (
@@ -35,7 +36,6 @@ async def lifespan(app: FastAPI):
     try:
         create_collection()
         logger.info("Qdrant collection is ready.")
-
         yield
 
     finally:
@@ -67,6 +67,7 @@ app.include_router(tenants_router, prefix=settings.api_v1_prefix)
 app.include_router(users_router, prefix=settings.api_v1_prefix)
 app.include_router(documents_router, prefix=settings.api_v1_prefix)
 app.include_router(chat_router, prefix=settings.api_v1_prefix)
+app.include_router(stats_router, prefix=settings.api_v1_prefix)
 
 
 @app.get("/", tags=["Root"])
