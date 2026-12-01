@@ -1,0 +1,13 @@
+﻿.git
+.venv
+.venv_rebuild
+__pycache__
+.pytest_cache
+.env
+.env.*
+!.env.example
+frontend
+tests
+data
+*.pyc
+*.log

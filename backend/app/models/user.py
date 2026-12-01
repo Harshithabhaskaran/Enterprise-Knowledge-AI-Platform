@@ -1,3 +1,4 @@
+
 import uuid
 from datetime import datetime
 
@@ -7,9 +8,9 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import Uuid
 
 from backend.app.db.base import Base
 
@@ -46,6 +47,11 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
+    )
+
+    password_hash: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
     )
 
     role: Mapped[str] = mapped_column(

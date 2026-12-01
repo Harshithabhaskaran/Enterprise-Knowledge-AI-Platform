@@ -1,17 +1,14 @@
 ﻿
-# ==============================
 # Secrets & environment variables
-# ==============================
 .env
 .env.*
 !.env.example
 .streamlit/secrets.toml
 
-# ==============================
 # Python environments
-# ==============================
 venv/
 .venv/
+.venv_rebuild/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -19,16 +16,19 @@ __pycache__/
 .coverage
 htmlcov/
 
-# ==============================
+# Node / React / Vite
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
 # Git & editors
-# ==============================
 .git/
 .vscode/
 .idea/
 
-# ==============================
 # Local databases & AI vector stores
-# ==============================
 data/qdrant/
 data/uploads/
 data/sample.txt
@@ -36,16 +36,12 @@ data/sample.txt
 *.sqlite
 *.sqlite3
 
-# ==============================
 # Raw & intermediate datasets
-# ==============================
 data/raw/
 data/processed/cleaned_documents.json
 data/processed/document_chunks.json
 
-# ==============================
 # Logs & temporary files
-# ==============================
 *.log
 .DS_Store
 Thumbs.db

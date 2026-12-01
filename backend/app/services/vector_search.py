@@ -12,13 +12,13 @@ def search_document_chunks(
     query: str,
     tenant_id: UUID,
     limit: int = 5,
+    document_id: UUID | None = None,
 ) -> list[dict]:
     """
     Search document chunks using semantic similarity.
 
-    Results are restricted to the requested tenant.
-    Chunks below the configured similarity threshold
-    are excluded.
+    Results are always tenant-scoped and can optionally
+    be restricted to a specific document.
     """
 
     if not isinstance(query, str) or not query.strip():
@@ -35,19 +35,29 @@ def search_document_chunks(
 
     query_vector = generate_embedding(query)
 
-    tenant_filter = models.Filter(
-        must=[
+    filter_conditions = [
+        models.FieldCondition(
+            key="tenant_id",
+            match=models.MatchValue(value=str(tenant_id)),
+        )
+    ]
+
+    if document_id is not None:
+        filter_conditions.append(
             models.FieldCondition(
-                key="tenant_id",
-                match=models.MatchValue(value=str(tenant_id)),
+                key="document_id",
+                match=models.MatchValue(value=str(document_id)),
             )
-        ]
+        )
+
+    query_filter = models.Filter(
+        must=filter_conditions,
     )
 
     response = client.query_points(
         collection_name=collection_name,
         query=query_vector,
-        query_filter=tenant_filter,
+        query_filter=query_filter,
         limit=limit,
         score_threshold=settings.semantic_similarity_threshold,
         with_payload=True,

@@ -8,17 +8,45 @@ from sqlalchemy.orm import Session
 from backend.app.models.document_chunk import DocumentChunk
 
 
+QUERY_SYNONYMS = {
+    "internship": ["intern"],
+    "intern": ["internship"],
+    "organisation": ["organization"],
+    "organisations": ["organizations"],
+    "cv": ["resume"],
+    "resume": ["cv"],
+    "cgpas": ["cgpa"],
+    "qualifications": ["qualification"],
+    "degrees": ["degree"],
+}
+
+
+QUERY_STOPWORDS = {
+    "a", "an", "and", "are", "as", "about", "can", "could",
+    "describe", "details", "do", "does", "document", "documents",
+    "explain", "file", "files", "find", "for", "give", "has",
+    "have", "how", "i", "in", "is", "it", "list", "mainly",
+    "me", "mentioned", "of", "on", "or", "please", "provide",
+    "show", "summarise", "summarize", "summary", "tell", "that",
+    "the", "their", "this", "to", "uploaded", "was", "what",
+    "which", "with", "would", "you", "your", "resume", "cv",
+}
+
+
 def search_document_chunks_by_keyword(
     db: Session,
     query: str,
     tenant_id: UUID,
     limit: int = 5,
+    document_id: UUID | None = None,
 ) -> list[dict]:
     """
     Search document chunks using PostgreSQL full-text search.
 
-    Uses OR matching to improve recall for natural-language queries.
-    Results are restricted to the requested tenant.
+    Meaningful query terms use OR logic so that relevant
+    information spread across multiple chunks can be found.
+
+    Results are tenant-scoped and optionally document-scoped.
     """
 
     if not isinstance(query, str) or not query.strip():
@@ -29,14 +57,33 @@ def search_document_chunks_by_keyword(
 
     terms = re.findall(r"[A-Za-z0-9_]+", query.lower())
 
-    if not terms:
+    meaningful_terms = [
+        term
+        for term in terms
+        if term not in QUERY_STOPWORDS
+    ]
+
+    if not meaningful_terms:
         return []
 
-    or_query = " | ".join(terms)
+    expanded_terms = []
+    seen_terms = set()
+
+    for term in meaningful_terms:
+        candidates = [term, *QUERY_SYNONYMS.get(term, [])]
+
+        for candidate in candidates:
+            if candidate not in seen_terms:
+                seen_terms.add(candidate)
+                expanded_terms.append(candidate)
+
+    tsquery_string = " | ".join(
+        f"({term})" for term in expanded_terms
+    )
 
     search_query = func.to_tsquery(
         "english",
-        or_query,
+        tsquery_string,
     )
 
     rank = func.ts_rank(
@@ -44,18 +91,26 @@ def search_document_chunks_by_keyword(
         search_query,
     )
 
+    conditions = [
+        DocumentChunk.tenant_id == tenant_id,
+        DocumentChunk.search_vector.op("@@")(search_query),
+    ]
+
+    if document_id is not None:
+        conditions.append(
+            DocumentChunk.document_id == document_id
+        )
+
     statement = (
         select(
             DocumentChunk,
             rank.label("score"),
         )
-        .where(
-            DocumentChunk.tenant_id == tenant_id,
-            DocumentChunk.search_vector.op("@@")(
-                search_query
-            ),
+        .where(*conditions)
+        .order_by(
+            rank.desc(),
+            DocumentChunk.chunk_index.asc(),
         )
-        .order_by(rank.desc())
         .limit(limit)
     )
 

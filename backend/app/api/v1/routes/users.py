@@ -5,7 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.app.api.dependencies import require_admin
 from backend.app.db.session import get_db
+from backend.app.models.user import User
 from backend.app.schemas.user import UserCreate, UserResponse, UserUpdate
 from backend.app.services.user_service import (
     DuplicateUserError,
@@ -24,6 +26,17 @@ router = APIRouter(
 )
 
 
+def validate_admin_tenant_access(
+    tenant_id: UUID,
+    current_user: User,
+):
+    if current_user.tenant_id != tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tenant not found.",
+        )
+
+
 @router.post(
     "/",
     response_model=UserResponse,
@@ -32,8 +45,11 @@ router = APIRouter(
 def create_user_endpoint(
     tenant_id: UUID,
     user_data: UserCreate,
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    validate_admin_tenant_access(tenant_id, current_user)
+
     if user_data.tenant_id != tenant_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -69,10 +85,11 @@ def create_user_endpoint(
 )
 def list_users_endpoint(
     tenant_id: UUID,
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    users = get_users_by_tenant(db, tenant_id)
-    return users
+    validate_admin_tenant_access(tenant_id, current_user)
+    return get_users_by_tenant(db, tenant_id)
 
 
 @router.get(
@@ -82,8 +99,11 @@ def list_users_endpoint(
 def get_user_endpoint(
     tenant_id: UUID,
     user_id: UUID,
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    validate_admin_tenant_access(tenant_id, current_user)
+
     user = get_user_by_id(db, tenant_id, user_id)
 
     if user is None:
@@ -103,8 +123,11 @@ def update_user_endpoint(
     tenant_id: UUID,
     user_id: UUID,
     user_data: UserUpdate,
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    validate_admin_tenant_access(tenant_id, current_user)
+
     try:
         user = update_user(db, tenant_id, user_id, user_data)
 
@@ -143,8 +166,17 @@ def update_user_endpoint(
 def delete_user_endpoint(
     tenant_id: UUID,
     user_id: UUID,
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    validate_admin_tenant_access(tenant_id, current_user)
+
+    if current_user.id == user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot delete your own administrator account.",
+        )
+
     deleted = delete_user(db, tenant_id, user_id)
 
     if not deleted:

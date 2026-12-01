@@ -5,16 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.app.api.dependencies import require_admin
 from backend.app.db.session import get_db
-from backend.app.schemas.tenant import (
-    TenantCreate,
-    TenantResponse,
-    TenantUpdate,
-)
+from backend.app.models.user import User
+from backend.app.schemas.tenant import TenantResponse, TenantUpdate
 from backend.app.services.tenant_service import (
-    create_tenant,
     delete_tenant,
-    get_tenants,
     get_tenant_by_id,
     update_tenant,
 )
@@ -26,40 +22,15 @@ router = APIRouter(
 )
 
 
-@router.post(
-    "/",
-    response_model=TenantResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_tenant_endpoint(
-    tenant_data: TenantCreate,
-    db: Session = Depends(get_db),
+def validate_admin_tenant_access(
+    tenant_id: UUID,
+    current_user: User,
 ):
-    try:
-        return create_tenant(db, tenant_data)
-
-    except ValueError as exc:
+    if current_user.tenant_id != tenant_id:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=str(exc),
-        ) from exc
-
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A tenant with this slug already exists.",
-        ) from exc
-
-
-@router.get(
-    "/",
-    response_model=list[TenantResponse],
-)
-def list_tenants_endpoint(
-    db: Session = Depends(get_db),
-):
-    return get_tenants(db)
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tenant not found.",
+        )
 
 
 @router.get(
@@ -68,8 +39,11 @@ def list_tenants_endpoint(
 )
 def get_tenant_endpoint(
     tenant_id: UUID,
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    validate_admin_tenant_access(tenant_id, current_user)
+
     tenant = get_tenant_by_id(db, tenant_id)
 
     if tenant is None:
@@ -88,8 +62,11 @@ def get_tenant_endpoint(
 def update_tenant_endpoint(
     tenant_id: UUID,
     tenant_data: TenantUpdate,
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    validate_admin_tenant_access(tenant_id, current_user)
+
     try:
         tenant = update_tenant(db, tenant_id, tenant_data)
 
@@ -121,8 +98,11 @@ def update_tenant_endpoint(
 )
 def delete_tenant_endpoint(
     tenant_id: UUID,
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    validate_admin_tenant_access(tenant_id, current_user)
+
     deleted = delete_tenant(db, tenant_id)
 
     if not deleted:

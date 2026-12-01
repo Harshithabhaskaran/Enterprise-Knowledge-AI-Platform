@@ -18,13 +18,14 @@ def hybrid_search(
     limit: int = 5,
     candidate_limit: int = 20,
     rrf_k: int = 60,
+    document_id: UUID | None = None,
 ) -> list[dict]:
     """
     Combine semantic and keyword retrieval using
     Reciprocal Rank Fusion (RRF).
 
-    Preserve individual retrieval scores and ranks
-    for transparency and retrieval evaluation.
+    Supports optional document-level filtering while
+    preserving retrieval scores, ranks and sources.
     """
 
     if not isinstance(query, str) or not query.strip():
@@ -45,6 +46,7 @@ def hybrid_search(
         query=query.strip(),
         tenant_id=tenant_id,
         limit=candidate_limit,
+        document_id=document_id,
     )
 
     keyword_results = search_document_chunks_by_keyword(
@@ -52,6 +54,7 @@ def hybrid_search(
         query=query.strip(),
         tenant_id=tenant_id,
         limit=candidate_limit,
+        document_id=document_id,
     )
 
     combined = {}
@@ -78,7 +81,6 @@ def hybrid_search(
                 }
 
             entry = combined[chunk_id]
-
             score = result.get("score")
 
             if source_name == "semantic":
@@ -89,11 +91,9 @@ def hybrid_search(
                 entry["keyword_score"] = score
                 entry["keyword_rank"] = rank
 
-            # Preserve each retrieval source only once.
             if source_name not in entry["sources"]:
                 entry["sources"].append(source_name)
 
-            # Reciprocal Rank Fusion contribution.
             entry["rrf_score"] += 1.0 / (rrf_k + rank)
 
     ranked_results = sorted(

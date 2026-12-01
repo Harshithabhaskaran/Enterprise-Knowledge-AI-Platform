@@ -7,7 +7,6 @@ from fastapi import (
     APIRouter,
     Depends,
     File,
-    Form,
     HTTPException,
     UploadFile,
     status,
@@ -15,8 +14,10 @@ from fastapi import (
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.app.api.dependencies import get_current_user, require_admin
 from backend.app.db.session import get_db
 from backend.app.models.document_chunk import DocumentChunk
+from backend.app.models.user import User
 from backend.app.schemas.document import DocumentResponse
 from backend.app.services.chunk_service import save_document_chunks
 from backend.app.services.document_pipeline import process_document
@@ -40,6 +41,7 @@ from backend.app.services.vector_service import (
     delete_document_vectors,
 )
 
+
 router = APIRouter(
     prefix="/tenants/{tenant_id}/documents",
     tags=["Documents"],
@@ -53,6 +55,15 @@ ALLOWED_CONTENT_TYPES = {
     ),
     ".txt": "text/plain",
 }
+
+
+def validate_tenant_access(tenant_id: UUID, user: User) -> None:
+    """Ensure the authenticated user belongs to the requested tenant."""
+    if user.tenant_id != tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tenant not found.",
+        )
 
 
 def validate_file_content(extension: str, storage_key: str) -> bool:
@@ -99,9 +110,11 @@ def validate_file_content(extension: str, storage_key: str) -> bool:
 async def upload_document_endpoint(
     tenant_id: UUID,
     file: UploadFile = File(...),
-    uploaded_by_id: UUID | None = Form(default=None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    validate_tenant_access(tenant_id, current_user)
+
     original_filename = Path(file.filename or "").name
     extension = Path(original_filename).suffix.lower()
 
@@ -132,18 +145,18 @@ async def upload_document_endpoint(
                 detail="Uploaded file content is invalid.",
             )
 
-        # Step 1: Create document metadata.
+        # The uploader identity always comes from the verified JWT.
         document = create_document(
             db=db,
             tenant_id=tenant_id,
-            uploaded_by_id=uploaded_by_id,
+            uploaded_by_id=current_user.id,
             filename=original_filename,
             storage_key=storage_key,
             content_type=ALLOWED_CONTENT_TYPES[extension],
             file_size=file_size,
         )
 
-        # Step 2: Extract, clean and split the document.
+        # Extract, clean and split the document.
         processing_result = process_document(storage_key)
 
         if not processing_result.chunks:
@@ -151,7 +164,7 @@ async def upload_document_endpoint(
                 "The document did not produce any searchable chunks."
             )
 
-        # Step 3: Save chunks in PostgreSQL.
+        # Save chunks in PostgreSQL.
         save_document_chunks(
             db=db,
             document_id=document.id,
@@ -159,12 +172,12 @@ async def upload_document_endpoint(
             chunks=processing_result.chunks,
         )
 
-        # Step 4: Commit document metadata and chunks.
+        # Commit document metadata and chunks.
         db.commit()
         document_committed = True
         db.refresh(document)
 
-        # Step 5: Load persisted chunks for vector indexing.
+        # Load persisted chunks for vector indexing.
         chunks = (
             db.query(DocumentChunk)
             .filter(
@@ -175,7 +188,7 @@ async def upload_document_endpoint(
             .all()
         )
 
-        # Step 6: Generate embeddings and index in Qdrant.
+        # Generate embeddings and index in Qdrant.
         indexed_count = index_document_chunks(chunks)
 
         if indexed_count != len(chunks):
@@ -184,7 +197,7 @@ async def upload_document_endpoint(
                 f"but indexed {indexed_count}."
             )
 
-        # Step 7: Mark completed only after successful indexing.
+        # Mark completed only after successful indexing.
         update_document_status(
             db=db,
             document=document,
@@ -272,7 +285,9 @@ async def upload_document_endpoint(
 def list_documents_endpoint(
     tenant_id: UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    validate_tenant_access(tenant_id, current_user)
     return get_documents_by_tenant(db, tenant_id)
 
 
@@ -284,7 +299,10 @@ def get_document_endpoint(
     tenant_id: UUID,
     document_id: UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    validate_tenant_access(tenant_id, current_user)
+
     document = get_document_by_id(db, tenant_id, document_id)
 
     if document is None:
@@ -304,7 +322,10 @@ def delete_document_endpoint(
     tenant_id: UUID,
     document_id: UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
+    validate_tenant_access(tenant_id, current_user)
+
     document = get_document_by_id(db, tenant_id, document_id)
 
     if document is None:
