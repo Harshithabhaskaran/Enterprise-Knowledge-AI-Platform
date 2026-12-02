@@ -1,4 +1,3 @@
-
 from uuid import UUID, uuid5, NAMESPACE_URL
 
 from qdrant_client import models
@@ -12,11 +11,14 @@ from backend.app.services.vector_store import (
 )
 
 
+BATCH_SIZE = 8
+
+
 def index_document_chunks(
     chunks: list[DocumentChunk],
 ) -> int:
     """
-    Generate embeddings and index document chunks in Qdrant.
+    Generate embeddings and index document chunks in small batches.
 
     Each vector stores its PostgreSQL chunk ID, document ID,
     tenant ID, chunk index and original text as metadata.
@@ -26,43 +28,48 @@ def index_document_chunks(
         return 0
 
     create_collection()
-
     client = get_qdrant_client()
 
-    texts = [chunk.content for chunk in chunks]
+    indexed_count = 0
 
-    embeddings = generate_embeddings(texts)
+    for start in range(0, len(chunks), BATCH_SIZE):
+        batch = chunks[start:start + BATCH_SIZE]
+        texts = [chunk.content for chunk in batch]
 
-    points = []
+        embeddings = generate_embeddings(texts)
 
-    for chunk, embedding in zip(chunks, embeddings):
-        point_id = str(
-            uuid5(NAMESPACE_URL, str(chunk.id))
-        )
+        points = []
 
-        points.append(
-            models.PointStruct(
-                id=point_id,
-                vector=embedding,
-                payload={
-                    "chunk_id": str(chunk.id),
-                    "document_id": str(chunk.document_id),
-                    "tenant_id": str(chunk.tenant_id),
-                    "chunk_index": chunk.chunk_index,
-                    "content": chunk.content,
-                    "start_char": chunk.start_char,
-                    "end_char": chunk.end_char,
-                },
+        for chunk, embedding in zip(batch, embeddings):
+            point_id = str(
+                uuid5(NAMESPACE_URL, str(chunk.id))
             )
+
+            points.append(
+                models.PointStruct(
+                    id=point_id,
+                    vector=embedding,
+                    payload={
+                        "chunk_id": str(chunk.id),
+                        "document_id": str(chunk.document_id),
+                        "tenant_id": str(chunk.tenant_id),
+                        "chunk_index": chunk.chunk_index,
+                        "content": chunk.content,
+                        "start_char": chunk.start_char,
+                        "end_char": chunk.end_char,
+                    },
+                )
+            )
+
+        client.upsert(
+            collection_name=settings.qdrant_collection_name,
+            points=points,
+            wait=True,
         )
 
-    client.upsert(
-        collection_name=settings.qdrant_collection_name,
-        points=points,
-        wait=True,
-    )
+        indexed_count += len(points)
 
-    return len(points)
+    return indexed_count
 
 
 def delete_document_vectors(

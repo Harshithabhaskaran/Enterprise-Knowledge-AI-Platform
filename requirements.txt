@@ -1,4 +1,3 @@
-
 fastapi
 uvicorn[standard]
 sqlalchemy
@@ -10,7 +9,7 @@ python-multipart
 python-dotenv
 pypdf
 python-docx
-sentence-transformers
+fastembed==0.9.1
 qdrant-client==1.20.0
 numpy
 httpx

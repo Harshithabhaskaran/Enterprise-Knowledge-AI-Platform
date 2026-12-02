@@ -7,11 +7,6 @@ ENV PYTHONUNBUFFERED=1
 
 COPY requirements.txt .
 
-# Install CPU-only PyTorch (no NVIDIA CUDA libraries)
-RUN pip install --no-cache-dir torch \
-    --index-url https://download.pytorch.org/whl/cpu
-
-# Install remaining application dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY alembic.ini .
