@@ -1,4 +1,3 @@
-
 import logging
 
 import requests
@@ -10,6 +9,20 @@ logger = logging.getLogger(__name__)
 
 class LLMServiceError(Exception):
     """Raised when all configured LLM providers fail."""
+
+
+def _safe_error_summary(response: requests.Response) -> str:
+    """Provider error status and message only, truncated.
+    Never includes the request body, headers or keys."""
+    try:
+        err = response.json().get("error", {})
+        if isinstance(err, dict):
+            status = err.get("status") or err.get("code")
+            message = str(err.get("message", ""))[:300]
+            return f"{status}: {message}"
+    except ValueError:
+        pass
+    return "non-JSON error body"
 
 
 def _validate_input(
@@ -127,8 +140,9 @@ def _generate_gemini_response(
 
     if not response.ok:
         logger.warning(
-            "Gemini request failed. HTTP status: %s",
+            "Gemini request failed. HTTP status: %s. Error: %s",
             response.status_code,
+            _safe_error_summary(response),
         )
         response.raise_for_status()
 
@@ -214,9 +228,9 @@ def _generate_openrouter_response(
 
     if not response.ok:
         logger.warning(
-            "Gemini request failed. HTTP status: %s. Body: %s",
+            "OpenRouter request failed. HTTP status: %s. Error: %s",
             response.status_code,
-            response.text[:500],
+            _safe_error_summary(response),
         )
         response.raise_for_status()
 
