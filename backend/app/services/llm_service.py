@@ -214,8 +214,9 @@ def _generate_openrouter_response(
 
     if not response.ok:
         logger.warning(
-            "OpenRouter request failed. HTTP status: %s",
+            "Gemini request failed. HTTP status: %s. Body: %s",
             response.status_code,
+            response.text[:500],
         )
         response.raise_for_status()
 
@@ -241,7 +242,7 @@ def _generate_openrouter_response(
 def generate_llm_response(
     messages: list[dict[str, str]],
     temperature: float = 0.2,
-    max_tokens: int = 1000,
+    max_tokens: int = 3000,
 ) -> str:
     """
     Generate an answer using Gemini first and OpenRouter as fallback.
