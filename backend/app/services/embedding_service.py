@@ -1,45 +1,37 @@
+﻿from functools import lru_cache
 
-from functools import lru_cache
+from fastembed import TextEmbedding
 
-from sentence_transformers import SentenceTransformer
-
-
-MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
-EMBEDDING_DIMENSION = 384
+from backend.app.core.config import settings
 
 
 @lru_cache(maxsize=1)
-def get_embedding_model() -> SentenceTransformer:
+def get_embedding_model() -> TextEmbedding:
     """
-    Load and cache the sentence-transformer model.
-
-    The model is loaded only once during the application
-    lifecycle and reused for subsequent embedding requests.
+    Load and cache the configured FastEmbed model.
     """
-    return SentenceTransformer(MODEL_NAME)
+    return TextEmbedding(
+        model_name=settings.embedding_model,
+        threads=1,
+    )
 
 
 def generate_embedding(text: str) -> list[float]:
     """
-    Convert a single text into a 384-dimensional embedding.
+    Generate a normalized embedding for a single text.
     """
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Text must be a non-empty string.")
 
     model = get_embedding_model()
-
-    embedding = model.encode(
-        text,
-        normalize_embeddings=True,
-        convert_to_numpy=True,
-    )
+    embedding = next(model.embed([text]))
 
     return embedding.tolist()
 
 
 def generate_embeddings(texts: list[str]) -> list[list[float]]:
     """
-    Convert multiple texts into embeddings in a single batch.
+    Generate normalized embeddings for multiple texts.
     """
     if not texts:
         return []
@@ -48,13 +40,6 @@ def generate_embeddings(texts: list[str]) -> list[list[float]]:
         raise ValueError("All texts must be non-empty strings.")
 
     model = get_embedding_model()
+    embeddings = model.embed(texts, batch_size=32)
 
-    embeddings = model.encode(
-        texts,
-        batch_size=32,
-        normalize_embeddings=True,
-        convert_to_numpy=True,
-        show_progress_bar=False,
-    )
-
-    return embeddings.tolist()
+    return [embedding.tolist() for embedding in embeddings]
